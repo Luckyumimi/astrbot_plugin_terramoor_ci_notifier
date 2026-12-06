@@ -17,7 +17,9 @@
 
 消息模板使用 `{变量名}` 写法，内置变量如下：
 
-`repo`、`workflow`、`branch`、`event`、`run_id`、`run_number`、`status`、`conclusion`、`version`、`commit_sha`、`commit_message`、`artifact_names`、`run_url`、`updated_at`、`login_hint`。
+`repo`、`workflow`、`run_title`、`trigger`、`trigger_type`、`branch`、`event`、`run_id`、`run_number`、`status`、`conclusion`、`version`、`commit_sha`、`commit_message`、`artifact_names`、`run_url`、`updated_at`、`login_hint`。
+
+`trigger_type` 会把 `workflow_dispatch` 显示为“手动运行”，把 `push` 显示为“提交后自动运行”。默认消息会将运行标题作为 Markdown 链接指向 GitHub Actions 页面。
 
 还可以在 `custom_variables` 中添加自定义键值，然后在模板里使用对应的 `{键名}`。
 

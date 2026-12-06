@@ -14,11 +14,11 @@ from astrbot.api.star import Context, Star
 from astrbot.core.message.message_event_result import MessageChain
 
 
-DEFAULT_TEMPLATE = """Color lyric CI 已完成
+DEFAULT_TEMPLATE = """[**{run_title}**]({run_url})
+触发方式：{trigger_type}
 版本：{version}
 分支：{branch}
 结论：{conclusion}
-下载页面：{run_url}
 工件：{artifact_names}
 
 请先登录 GitHub 账号，再打开上面的 Actions 页面，在“工件”区域下载 APK。未登录 GitHub 无法下载 CI 工件。"""
@@ -226,6 +226,9 @@ class Main(Star):
         variables: dict[str, Any] = {
             "repo": self._repo(),
             "workflow": run.get("name", ""),
+            "run_title": self._run_title(run),
+            "trigger": run.get("event", ""),
+            "trigger_type": self._trigger_type(run.get("event", "")),
             "branch": run.get("head_branch", ""),
             "event": run.get("event", ""),
             "run_id": run.get("id", ""),
@@ -249,6 +252,27 @@ class Main(Star):
         except ValueError as error:
             logger.warning("消息模板格式错误，改用默认模板：%s", error)
             return DEFAULT_TEMPLATE.format_map(_KeepUnknownVariables(variables)).strip()
+
+    @staticmethod
+    def _run_title(run: dict[str, Any]) -> str:
+        title = str(run.get("display_title", "") or "").strip()
+        if not title:
+            commit = run.get("head_commit") or {}
+            title = str(commit.get("message", "") or "").splitlines()[0].strip()
+        return title or str(run.get("name", "") or "Color lyric CI").strip()
+
+    @staticmethod
+    def _trigger_type(event: Any) -> str:
+        labels = {
+            "workflow_dispatch": "手动运行",
+            "push": "提交后自动运行",
+            "pull_request": "Pull Request 自动运行",
+            "schedule": "定时运行",
+            "workflow_run": "工作流联动运行",
+            "repository_dispatch": "API 触发运行",
+        }
+        event_name = str(event or "").strip().lower()
+        return labels.get(event_name, event_name or "未知触发方式")
 
     @staticmethod
     def _format_time(value: Any) -> str:
