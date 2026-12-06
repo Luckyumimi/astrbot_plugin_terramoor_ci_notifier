@@ -14,7 +14,8 @@ from astrbot.api.star import Context, Star
 from astrbot.core.message.message_event_result import MessageChain
 
 
-DEFAULT_TEMPLATE = """[**{run_title}**]({run_url})
+DEFAULT_TEMPLATE = """标题：{run_title}
+Actions：{run_url}
 触发方式：{trigger_type}
 版本：{version}
 分支：{branch}

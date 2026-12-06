@@ -64,7 +64,7 @@
   "message_template": {
     "type": "text",
     "description": "群消息模板",
-    "default": "[**{run_title}**]({run_url})\n触发方式：{trigger_type}\n版本：{version}\n分支：{branch}\n结论：{conclusion}\n工件：{artifact_names}\n\n请先登录 GitHub 账号，再打开上面的 Actions 页面，在“工件”区域下载 APK。未登录 GitHub 无法下载 CI 工件。",
+    "default": "标题：{run_title}\nActions：{run_url}\n触发方式：{trigger_type}\n版本：{version}\n分支：{branch}\n结论：{conclusion}\n工件：{artifact_names}\n\n请先登录 GitHub 账号，再打开上面的 Actions 页面，在“工件”区域下载 APK。未登录 GitHub 无法下载 CI 工件。",
     "hint": "使用大括号变量，例如 {run_title}、{trigger_type}、{run_url}、{artifact_names}。"
   },
   "custom_variables": {

@@ -19,7 +19,7 @@
 
 `repo`、`workflow`、`run_title`、`trigger`、`trigger_type`、`branch`、`event`、`run_id`、`run_number`、`status`、`conclusion`、`version`、`commit_sha`、`commit_message`、`artifact_names`、`run_url`、`updated_at`、`login_hint`。
 
-`trigger_type` 会把 `workflow_dispatch` 显示为“手动运行”，把 `push` 显示为“提交后自动运行”。默认消息会将运行标题作为 Markdown 链接指向 GitHub Actions 页面。
+`trigger_type` 会把 `workflow_dispatch` 显示为“手动运行”，把 `push` 显示为“提交后自动运行”。默认消息使用纯文本标题和 Actions 链接，兼容 QQ 群消息，不使用 Markdown 格式。
 
 还可以在 `custom_variables` 中添加自定义键值，然后在模板里使用对应的 `{键名}`。
 
