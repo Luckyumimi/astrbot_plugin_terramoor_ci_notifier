@@ -11,6 +11,7 @@
 5. 默认监控 `main` 分支和 `构建 Color lyric 安装包` 工作流，只通知成功运行。
 6. 消息中的 Actions 页面需要先登录 GitHub 账号，登录后才能下载 CI 工件。
 7. 多群发送时，已发送成功的群不会重复通知；发送失败的群会在下一轮重试。
+8. `platform_id` 默认自动识别 QQ/OneBot 平台；如果日志提示 `cannot find platform`，填写收到 QQ 消息时 `unified_msg_origin` 冒号前的实际平台 ID。
 
 ## 模板变量
 

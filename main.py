@@ -41,7 +41,11 @@ class Main(Star):
             return
         self._stopping = False
         self._poll_task = asyncio.create_task(self._poll_loop())
-        logger.info("CI 通知已启用，目标 QQ 群：%s", ", ".join(group_ids))
+        logger.info(
+            "CI 通知已启用，目标平台：%s，QQ 群：%s",
+            self._platform_id(),
+            ", ".join(group_ids),
+        )
 
     async def terminate(self) -> None:
         self._stopping = True
@@ -66,6 +70,35 @@ class Main(Star):
         owner = str(self.config.get("repository_owner", "Luckyumimi")).strip()
         name = str(self.config.get("repository_name", "Color-lyric")).strip()
         return f"{owner}/{name}"
+
+    def _platform_id(self) -> str:
+        configured = str(self.config.get("platform_id", "")).strip()
+        if configured:
+            return configured
+        try:
+            instances = list(self.context.platform_manager.platform_insts)
+        except Exception:
+            return "aiocqhttp"
+        preferred: list[str] = []
+        others: list[str] = []
+        for instance in instances:
+            try:
+                meta = instance.meta()
+                platform_id = str(getattr(meta, "id", "") or "").strip()
+                platform_name = str(getattr(meta, "name", "") or "").lower()
+            except Exception:
+                continue
+            if not platform_id:
+                continue
+            if any(token in platform_name for token in ("qq", "onebot", "cqhttp")):
+                preferred.append(platform_id)
+            else:
+                others.append(platform_id)
+        if preferred:
+            return preferred[0]
+        if len(others) == 1:
+            return others[0]
+        return "aiocqhttp"
 
     def _headers(self) -> dict[str, str]:
         headers = {
@@ -167,7 +200,7 @@ class Main(Star):
     async def _send_to_group(self, group_id: str, message: str) -> bool:
         try:
             return await self.context.send_message(
-                f"aiocqhttp:GroupMessage:{group_id}",
+                f"{self._platform_id()}:GroupMessage:{group_id}",
                 MessageChain([Plain(message)]),
             )
         except Exception:

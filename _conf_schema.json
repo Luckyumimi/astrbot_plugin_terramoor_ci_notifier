@@ -11,6 +11,12 @@
     "default": "",
     "invisible": true
   },
+  "platform_id": {
+    "type": "string",
+    "description": "QQ 平台 ID（可选）",
+    "default": "",
+    "hint": "留空时自动识别已加载的 QQ/OneBot 平台。若日志提示 cannot find platform，请填写收到 QQ 消息时 unified_msg_origin 冒号前的实际平台 ID。"
+  },
   "repository_owner": {
     "type": "string",
     "description": "GitHub 仓库所有者",
