@@ -1,0 +1,197 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from typing import Any
+
+from astrbot.api import AstrBotConfig, logger
+from astrbot.api.message_components import Plain
+from astrbot.api.star import Context, Star
+from astrbot.core.message.message_event_result import MessageChain
+
+
+DEFAULT_TEMPLATE = """Color lyric CI 已完成
+版本：{version}
+分支：{branch}
+结论：{conclusion}
+下载页面：{run_url}
+工件：{artifact_names}
+
+请先登录 GitHub 账号，再打开上面的 Actions 页面，在“工件”区域下载 APK。未登录 GitHub 无法下载 CI 工件。"""
+
+
+class Main(Star):
+    """将 Color lyric GitHub Actions 完成结果发送到指定 QQ 群。"""
+
+    def __init__(self, context: Context, config: AstrBotConfig):
+        super().__init__(context)
+        self.context = context
+        self.config = config
+        self._poll_task: asyncio.Task | None = None
+        self._stopping = False
+
+    async def initialize(self) -> None:
+        group_id = self._group_id()
+        if not group_id:
+            logger.info("未配置 QQ 群号，CI 通知插件保持停用，不发送消息。")
+            return
+        self._stopping = False
+        self._poll_task = asyncio.create_task(self._poll_loop())
+        logger.info("CI 通知已启用，目标 QQ 群：%s", group_id)
+
+    async def terminate(self) -> None:
+        self._stopping = True
+        if self._poll_task is not None:
+            self._poll_task.cancel()
+            await asyncio.gather(self._poll_task, return_exceptions=True)
+            self._poll_task = None
+
+    def _group_id(self) -> str:
+        return str(self.config.get("group_id", "")).strip()
+
+    def _repo(self) -> str:
+        owner = str(self.config.get("repository_owner", "Luckyumimi")).strip()
+        name = str(self.config.get("repository_name", "Color-lyric")).strip()
+        return f"{owner}/{name}"
+
+    def _headers(self) -> dict[str, str]:
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "astrbot-plugin-terramoor-ci-notifier",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+        token = str(self.config.get("github_token", "")).strip()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        return headers
+
+    async def _poll_loop(self) -> None:
+        first_poll = True
+        while not self._stopping:
+            try:
+                await self._poll_once(first_poll)
+                first_poll = False
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("检查 GitHub Actions 运行记录失败")
+            try:
+                await asyncio.sleep(max(30, int(self.config.get("poll_interval_seconds", 60))))
+            except asyncio.CancelledError:
+                raise
+
+    async def _poll_once(self, first_poll: bool) -> None:
+        response = await asyncio.to_thread(
+            self._get_json,
+            f"https://api.github.com/repos/{self._repo()}/actions/runs?per_page=30",
+        )
+        workflow_name = str(self.config.get("workflow_name", "构建 Color lyric 安装包")).strip()
+        branch = str(self.config.get("branch", "main")).strip()
+        conclusions = {
+            str(item).strip().lower()
+            for item in self.config.get("notify_conclusions", ["success"])
+            if str(item).strip()
+        }
+        candidates = [
+            run for run in response.get("workflow_runs", [])
+            if run.get("name") == workflow_name
+            and run.get("status") == "completed"
+            and (not branch or run.get("head_branch") == branch)
+            and str(run.get("conclusion", "")).lower() in conclusions
+        ]
+        candidates.sort(key=lambda run: int(run.get("id", 0)), reverse=True)
+        if not candidates:
+            return
+        latest = candidates[0]
+        latest_id = str(latest.get("id", ""))
+        previous_id = await self.get_kv_data("last_notified_run_id", "")
+        if not latest_id or latest_id == str(previous_id or ""):
+            return
+        if first_poll and not previous_id:
+            await self.put_kv_data("last_notified_run_id", latest_id)
+            logger.info("已记录现有最新 CI 运行 %s，等待下一次完成后通知。", latest_id)
+            return
+
+        artifacts = await asyncio.to_thread(
+            self._get_json,
+            f"https://api.github.com/repos/{self._repo()}/actions/runs/{latest_id}/artifacts?per_page=100",
+        )
+        message = self._render_message(latest, artifacts.get("artifacts", []))
+        sent = await self.context.send_message(
+            f"aiocqhttp:GroupMessage:{self._group_id()}",
+            MessageChain([Plain(message)]),
+        )
+        if sent:
+            await self.put_kv_data("last_notified_run_id", latest_id)
+            logger.info("已发送 CI 通知，运行编号：%s", latest_id)
+        else:
+            logger.warning("CI 通知发送失败，下一轮将重试运行编号：%s", latest_id)
+
+    def _get_json(self, url: str) -> dict[str, Any]:
+        request = urllib.request.Request(url, headers=self._headers())
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            body = error.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"GitHub API {error.code}: {body[:200]}") from error
+
+    def _render_message(self, run: dict[str, Any], artifacts: list[dict[str, Any]]) -> str:
+        commit = run.get("head_commit") or {}
+        artifact_names = ", ".join(
+            str(item.get("name", "")).strip()
+            for item in artifacts
+            if str(item.get("name", "")).strip()
+        ) or "无可下载工件"
+        variables: dict[str, Any] = {
+            "repo": self._repo(),
+            "workflow": run.get("name", ""),
+            "branch": run.get("head_branch", ""),
+            "event": run.get("event", ""),
+            "run_id": run.get("id", ""),
+            "run_number": run.get("run_number", ""),
+            "status": run.get("status", ""),
+            "conclusion": run.get("conclusion", ""),
+            "version": self._version_from_artifacts(artifact_names),
+            "commit_sha": str(run.get("head_sha", ""))[:12],
+            "commit_message": commit.get("message", ""),
+            "artifact_names": artifact_names,
+            "run_url": run.get("html_url", ""),
+            "updated_at": self._format_time(run.get("updated_at")),
+            "login_hint": "请先登录 GitHub 账号，否则无法下载 CI 工件。",
+        }
+        custom_variables = self.config.get("custom_variables", {})
+        if isinstance(custom_variables, dict):
+            variables.update({str(key): value for key, value in custom_variables.items()})
+        template = str(self.config.get("message_template", DEFAULT_TEMPLATE))
+        try:
+            return template.format_map(_KeepUnknownVariables(variables)).strip()
+        except ValueError as error:
+            logger.warning("消息模板格式错误，改用默认模板：%s", error)
+            return DEFAULT_TEMPLATE.format_map(_KeepUnknownVariables(variables)).strip()
+
+    @staticmethod
+    def _format_time(value: Any) -> str:
+        if not value:
+            return ""
+        try:
+            return datetime.fromisoformat(str(value).replace("Z", "+00:00")).astimezone(
+                timezone.utc
+            ).strftime("%Y-%m-%d %H:%M UTC")
+        except ValueError:
+            return str(value)
+
+    @staticmethod
+    def _version_from_artifacts(artifact_names: str) -> str:
+        for token in artifact_names.split(", "):
+            if "-v" in token:
+                return token.rsplit("-v", 1)[-1]
+        return ""
+
+
+class _KeepUnknownVariables(dict[str, Any]):
+    def __missing__(self, key: str) -> str:
+        return "{" + key + "}"

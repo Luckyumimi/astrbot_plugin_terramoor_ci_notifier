@@ -1,0 +1,64 @@
+{
+  "group_id": {
+    "type": "string",
+    "description": "QQ 群号（留空则不发送）",
+    "default": "",
+    "hint": "必须填写 QQ 群号，留空时插件不会轮询或发送任何消息。"
+  },
+  "repository_owner": {
+    "type": "string",
+    "description": "GitHub 仓库所有者",
+    "default": "Luckyumimi"
+  },
+  "repository_name": {
+    "type": "string",
+    "description": "GitHub 仓库名",
+    "default": "Color-lyric"
+  },
+  "workflow_name": {
+    "type": "string",
+    "description": "工作流名称",
+    "default": "构建 Color lyric 安装包"
+  },
+  "branch": {
+    "type": "string",
+    "description": "监控分支（留空表示全部分支）",
+    "default": "main"
+  },
+  "poll_interval_seconds": {
+    "type": "int",
+    "description": "轮询间隔（秒）",
+    "default": 60,
+    "slider": {
+      "min": 30,
+      "max": 600,
+      "step": 30
+    }
+  },
+  "notify_conclusions": {
+    "type": "list",
+    "description": "需要通知的构建结论",
+    "default": ["success"],
+    "options": ["success", "failure", "cancelled", "skipped"],
+    "labels": ["成功", "失败", "取消", "跳过"]
+  },
+  "github_token": {
+    "type": "string",
+    "description": "GitHub Token（可选）",
+    "default": "",
+    "secret": true,
+    "hint": "公开仓库可以留空；填写具有 Actions 读取权限的 Token 可提高 API 限额。"
+  },
+  "message_template": {
+    "type": "text",
+    "description": "群消息模板",
+    "default": "Color lyric CI 已完成\n版本：{version}\n分支：{branch}\n结论：{conclusion}\n下载页面：{run_url}\n工件：{artifact_names}\n\n请先登录 GitHub 账号，再打开上面的 Actions 页面，在“工件”区域下载 APK。未登录 GitHub 无法下载 CI 工件。",
+    "hint": "使用大括号变量，例如 {run_url}、{artifact_names}、{version}。"
+  },
+  "custom_variables": {
+    "type": "dict",
+    "description": "自定义模板变量",
+    "default": {},
+    "hint": "例如填写 notice=请先登录 GitHub，模板中使用 {notice}。"
+  }
+}

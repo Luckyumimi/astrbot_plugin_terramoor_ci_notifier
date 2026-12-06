@@ -1,0 +1,23 @@
+# Color lyric CI 群通知 AstrBot 插件
+
+监控 `Luckyumimi/Color-lyric` 的 GitHub Actions。工作流完成后，插件会把本次运行页面和工件名称发送到预先配置的 QQ 群。
+
+## 使用方式
+
+1. 将本目录安装到 AstrBot 的 `data/plugins/astrbot_plugin_terramoor_ci_notifier`。
+2. 在插件配置中填写 QQ 群号 `group_id`。
+3. 群号留空时，插件不会轮询 GitHub，也不会发送任何消息。
+4. 默认监控 `main` 分支和 `构建 Color lyric 安装包` 工作流，只通知成功运行。
+5. 消息中的 Actions 页面需要先登录 GitHub 账号，登录后才能下载 CI 工件。
+
+## 模板变量
+
+消息模板使用 `{变量名}` 写法，内置变量如下：
+
+`repo`、`workflow`、`branch`、`event`、`run_id`、`run_number`、`status`、`conclusion`、`version`、`commit_sha`、`commit_message`、`artifact_names`、`run_url`、`updated_at`、`login_hint`。
+
+还可以在 `custom_variables` 中添加自定义键值，然后在模板里使用对应的 `{键名}`。
+
+## GitHub Token
+
+公开仓库可以不填 Token。插件只调用 GitHub Actions 读取接口，不会修改仓库。填写 Token 只用于提高 API 访问限额，Token 通过 AstrBot 配置的密码字段保存，不应写进仓库或群消息。
