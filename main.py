@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -23,6 +24,12 @@ Actions：{run_url}
 工件：{artifact_names}
 
 请先登录 GitHub 账号，再打开上面的 Actions 页面，在“工件”区域下载 APK。未登录 GitHub 无法下载 CI 工件。"""
+
+
+class GitHubRateLimitError(RuntimeError):
+    def __init__(self, reset_at: float | None = None):
+        super().__init__("GitHub API rate limit exceeded")
+        self.reset_at = reset_at
 
 
 class Main(Star):
@@ -120,6 +127,21 @@ class Main(Star):
                 first_poll = False
             except asyncio.CancelledError:
                 raise
+            except GitHubRateLimitError as error:
+                wait_seconds = max(60, (error.reset_at or time.time() + 300) - time.time() + 5)
+                reset_text = datetime.fromtimestamp(
+                    time.time() + wait_seconds,
+                    timezone.utc,
+                ).strftime("%Y-%m-%d %H:%M UTC")
+                logger.warning(
+                    "GitHub API 已触发限流，暂停请求至 %s。请在配置中填写 GitHub Token 以提高限额。",
+                    reset_text,
+                )
+                try:
+                    await asyncio.sleep(wait_seconds)
+                except asyncio.CancelledError:
+                    raise
+                continue
             except Exception:
                 logger.exception("检查 GitHub Actions 运行记录失败")
             try:
@@ -215,6 +237,17 @@ class Main(Star):
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
             body = error.read().decode("utf-8", errors="replace")
+            remaining = error.headers.get("X-RateLimit-Remaining", "")
+            message = body.lower()
+            if error.code == 403 and (
+                "rate limit" in message or remaining == "0"
+            ):
+                reset_header = error.headers.get("X-RateLimit-Reset", "")
+                try:
+                    reset_at = float(reset_header)
+                except (TypeError, ValueError):
+                    reset_at = None
+                raise GitHubRateLimitError(reset_at) from error
             raise RuntimeError(f"GitHub API {error.code}: {body[:200]}") from error
 
     def _render_message(self, run: dict[str, Any], artifacts: list[dict[str, Any]]) -> str:
