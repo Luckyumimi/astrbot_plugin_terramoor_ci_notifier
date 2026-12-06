@@ -1,9 +1,15 @@
 {
+  "group_ids": {
+    "type": "list",
+    "description": "QQ 群号列表（留空则不发送）",
+    "default": [],
+    "hint": "可以添加多个群号，每行一个；也支持用逗号分隔。留空时插件不会轮询或发送任何消息。"
+  },
   "group_id": {
     "type": "string",
-    "description": "QQ 群号（留空则不发送）",
+    "description": "旧版单群配置（兼容项）",
     "default": "",
-    "hint": "必须填写 QQ 群号，留空时插件不会轮询或发送任何消息。"
+    "invisible": true
   },
   "repository_owner": {
     "type": "string",

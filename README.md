@@ -5,10 +5,12 @@
 ## 使用方式
 
 1. 将本目录安装到 AstrBot 的 `data/plugins/astrbot_plugin_terramoor_ci_notifier`。
-2. 在插件配置中填写 QQ 群号 `group_id`。
-3. 群号留空时，插件不会轮询 GitHub，也不会发送任何消息。
-4. 默认监控 `main` 分支和 `构建 Color lyric 安装包` 工作流，只通知成功运行。
-5. 消息中的 Actions 页面需要先登录 GitHub 账号，登录后才能下载 CI 工件。
+2. 在插件配置的 `group_ids` 中添加一个或多个 QQ 群号，每行一个，也可以用逗号分隔。
+3. 群号列表留空时，插件不会轮询 GitHub，也不会发送任何消息。
+4. 旧版的单群配置 `group_id` 会继续兼容；新配置优先使用 `group_ids`。
+5. 默认监控 `main` 分支和 `构建 Color lyric 安装包` 工作流，只通知成功运行。
+6. 消息中的 Actions 页面需要先登录 GitHub 账号，登录后才能下载 CI 工件。
+7. 多群发送时，已发送成功的群不会重复通知；发送失败的群会在下一轮重试。
 
 ## 模板变量
 

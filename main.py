@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -34,13 +35,13 @@ class Main(Star):
         self._stopping = False
 
     async def initialize(self) -> None:
-        group_id = self._group_id()
-        if not group_id:
+        group_ids = self._group_ids()
+        if not group_ids:
             logger.info("未配置 QQ 群号，CI 通知插件保持停用，不发送消息。")
             return
         self._stopping = False
         self._poll_task = asyncio.create_task(self._poll_loop())
-        logger.info("CI 通知已启用，目标 QQ 群：%s", group_id)
+        logger.info("CI 通知已启用，目标 QQ 群：%s", ", ".join(group_ids))
 
     async def terminate(self) -> None:
         self._stopping = True
@@ -49,8 +50,17 @@ class Main(Star):
             await asyncio.gather(self._poll_task, return_exceptions=True)
             self._poll_task = None
 
-    def _group_id(self) -> str:
-        return str(self.config.get("group_id", "")).strip()
+    def _group_ids(self) -> list[str]:
+        raw = self.config.get("group_ids", None)
+        if raw is None or raw == []:
+            raw = self.config.get("group_id", "")
+        values = raw if isinstance(raw, list) else [raw]
+        group_ids: list[str] = []
+        for value in values:
+            for group_id in re.split(r"[,，\s]+", str(value).strip()):
+                if group_id and group_id not in group_ids:
+                    group_ids.append(group_id)
+        return group_ids
 
     def _repo(self) -> str:
         owner = str(self.config.get("repository_owner", "Luckyumimi")).strip()
@@ -107,12 +117,26 @@ class Main(Star):
             return
         latest = candidates[0]
         latest_id = str(latest.get("id", ""))
-        previous_id = await self.get_kv_data("last_notified_run_id", "")
-        if not latest_id or latest_id == str(previous_id or ""):
+        group_ids = self._group_ids()
+        if not latest_id or not group_ids:
             return
-        if first_poll and not previous_id:
-            await self.put_kv_data("last_notified_run_id", latest_id)
+        notified_by_run = await self.get_kv_data("notified_groups_by_run", {})
+        if not isinstance(notified_by_run, dict):
+            notified_by_run = {}
+        previous_id = await self.get_kv_data("last_notified_run_id", "")
+        if previous_id and not notified_by_run:
+            notified_by_run[str(previous_id)] = group_ids
+        if first_poll and not previous_id and not notified_by_run:
+            notified_by_run[latest_id] = group_ids
+            await self.put_kv_data("notified_groups_by_run", notified_by_run)
             logger.info("已记录现有最新 CI 运行 %s，等待下一次完成后通知。", latest_id)
+            return
+
+        notified_groups = {
+            str(group_id) for group_id in notified_by_run.get(latest_id, [])
+        }
+        pending_groups = [group_id for group_id in group_ids if group_id not in notified_groups]
+        if not pending_groups:
             return
 
         artifacts = await asyncio.to_thread(
@@ -120,15 +144,35 @@ class Main(Star):
             f"https://api.github.com/repos/{self._repo()}/actions/runs/{latest_id}/artifacts?per_page=100",
         )
         message = self._render_message(latest, artifacts.get("artifacts", []))
-        sent = await self.context.send_message(
-            f"aiocqhttp:GroupMessage:{self._group_id()}",
-            MessageChain([Plain(message)]),
+        results = await asyncio.gather(
+            *(self._send_to_group(group_id, message) for group_id in pending_groups),
+            return_exceptions=True,
         )
-        if sent:
+        sent_groups = {
+            group_id
+            for group_id, result in zip(pending_groups, results)
+            if result is True
+        }
+        if sent_groups:
+            notified_by_run[latest_id] = sorted(notified_groups | sent_groups)
+            notified_by_run = dict(list(notified_by_run.items())[-20:])
+            await self.put_kv_data("notified_groups_by_run", notified_by_run)
             await self.put_kv_data("last_notified_run_id", latest_id)
-            logger.info("已发送 CI 通知，运行编号：%s", latest_id)
+        failed_groups = [group_id for group_id in pending_groups if group_id not in sent_groups]
+        if failed_groups:
+            logger.warning("CI 通知发送失败，将重试群：%s", ", ".join(failed_groups))
         else:
-            logger.warning("CI 通知发送失败，下一轮将重试运行编号：%s", latest_id)
+            logger.info("已发送 CI 通知，运行编号：%s，群：%s", latest_id, ", ".join(sorted(sent_groups)))
+
+    async def _send_to_group(self, group_id: str, message: str) -> bool:
+        try:
+            return await self.context.send_message(
+                f"aiocqhttp:GroupMessage:{group_id}",
+                MessageChain([Plain(message)]),
+            )
+        except Exception:
+            logger.exception("向 QQ 群 %s 发送 CI 通知失败", group_id)
+            return False
 
     def _get_json(self, url: str) -> dict[str, Any]:
         request = urllib.request.Request(url, headers=self._headers())
