@@ -1,5 +1,5 @@
 name: astrbot_plugin_terramoor_ci_notifier
 desc: 监控 Color lyric GitHub Actions，并把完成后的 CI 下载页面发送到指定 QQ 群。
 author: Luckyumimi
-version: 1.5.0
+version: 1.6.0
 repo: https://github.com/Luckyumimi/astrbot_plugin_terramoor_ci_notifier

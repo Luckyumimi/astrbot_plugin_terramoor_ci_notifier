@@ -150,6 +150,7 @@ class Main(Star):
                 raise
 
     async def _poll_once(self, first_poll: bool) -> None:
+        await self._check_latest_commit(first_poll)
         response = await asyncio.to_thread(
             self._get_json,
             f"https://api.github.com/repos/{self._repo()}/actions/runs?per_page=30",
@@ -219,6 +220,76 @@ class Main(Star):
             logger.warning("CI 通知发送失败，将重试群：%s", ", ".join(failed_groups))
         else:
             logger.info("已发送 CI 通知，运行编号：%s，群：%s", latest_id, ", ".join(sorted(sent_groups)))
+
+    async def _check_latest_commit(self, first_poll: bool) -> None:
+        commits = await asyncio.to_thread(
+            self._get_json,
+            f"https://api.github.com/repos/{self._repo()}/commits?per_page=1",
+        )
+        if not isinstance(commits, list) or not commits:
+            return
+        commit = commits[0]
+        sha = str(commit.get("sha", "")).strip()
+        if not sha:
+            return
+        previous_sha = str(await self.get_kv_data("last_notified_commit_sha", "") or "")
+        if not previous_sha:
+            await self.put_kv_data("last_notified_commit_sha", sha)
+            logger.info("已记录当前最新提交 %s，后续新提交将发送通知。", sha[:7])
+            return
+        if sha == previous_sha:
+            return
+
+        group_ids = self._group_ids()
+        if not group_ids:
+            return
+        notified_by_commit = await self.get_kv_data("notified_groups_by_commit", {})
+        if not isinstance(notified_by_commit, dict):
+            notified_by_commit = {}
+        notified_groups = {str(group_id) for group_id in notified_by_commit.get(sha, [])}
+        pending_groups = [group_id for group_id in group_ids if group_id not in notified_groups]
+        if not pending_groups:
+            await self.put_kv_data("last_notified_commit_sha", sha)
+            return
+
+        commit_data = commit.get("commit") or {}
+        full_message = str(commit_data.get("message", "")).strip()
+        message_lines = full_message.splitlines()
+        title = message_lines[0].strip() if message_lines else "（无提交标题）"
+        details = "\n".join(message_lines[1:]).strip() or "（无详细说明）"
+        short_sha = sha[:7]
+        commit_url = str(commit.get("html_url", "")).strip()
+        message = (
+            f"仓库有新提交：{short_sha}：{title}\n"
+            f"详细信息：{details}\n"
+            "不出意外的话，自动编译结果应该会在10分钟以内自动发出"
+        )
+        if commit_url:
+            message += f"\n提交链接：{commit_url}"
+
+        results = await asyncio.gather(
+            *(self._send_to_group(group_id, message) for group_id in pending_groups),
+            return_exceptions=True,
+        )
+        sent_groups = {
+            group_id
+            for group_id, result in zip(pending_groups, results)
+            if result is True
+        }
+        if sent_groups:
+            notified_by_commit[sha] = sorted(notified_groups | sent_groups)
+            notified_by_commit = dict(list(notified_by_commit.items())[-20:])
+            await self.put_kv_data("notified_groups_by_commit", notified_by_commit)
+        failed_groups = [group_id for group_id in pending_groups if group_id not in sent_groups]
+        if failed_groups:
+            logger.warning(
+                "新提交 %s 通知发送失败，将重试群：%s",
+                short_sha,
+                ", ".join(failed_groups),
+            )
+        else:
+            await self.put_kv_data("last_notified_commit_sha", sha)
+            logger.info("已发送新提交通知：%s %s", short_sha, title)
 
     async def _send_to_group(self, group_id: str, message: str) -> bool:
         try:
