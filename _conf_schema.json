@@ -67,6 +67,12 @@
     "default": "标题：{run_title}\nActions：{run_url}\n触发方式：{trigger_type}\n版本：{version}\n分支：{branch}\n结论：{conclusion}\n工件：{artifact_names}\n\n请先登录 GitHub 账号，再打开上面的 Actions 页面，在“工件”区域下载 APK。未登录 GitHub 无法下载 CI 工件。",
     "hint": "使用大括号变量，例如 {run_title}、{trigger_type}、{run_url}、{artifact_names}。"
   },
+  "commit_message_template": {
+    "type": "text",
+    "description": "新提交消息模板",
+    "default": "仓库有新提交：{commit_sha}：{commit_title}\n详细信息：{commit_details}\n不出意外的话，自动编译结果应该会在10分钟以内自动发出\n提交链接：{commit_url}",
+    "hint": "可用变量：{repo}、{commit_sha}、{commit_title}、{commit_details}、{commit_url}。"
+  },
   "custom_variables": {
     "type": "dict",
     "description": "自定义模板变量",

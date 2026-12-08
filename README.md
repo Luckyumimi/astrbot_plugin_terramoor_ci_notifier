@@ -14,6 +14,7 @@
 8. `platform_id` 默认自动识别 QQ/OneBot 平台；如果日志提示 `cannot find platform`，填写收到 QQ 消息时 `unified_msg_origin` 冒号前的实际平台 ID。
 9. 如果 GitHub API 返回 `rate limit exceeded`，插件会暂停轮询直到限流窗口恢复；在 `github_token` 中填写 Token 可提高 API 限额。
 10. 插件会检查仓库最新提交；首次启动只记录当前提交，之后发现新提交时会发送提交号、标题、详情和编译结果提示。
+11. 可在 `commit_message_template` 中单独自定义新提交通知，支持 `{repo}`、`{commit_sha}`、`{commit_title}`、`{commit_details}` 和 `{commit_url}`。
 
 ## 模板变量
 

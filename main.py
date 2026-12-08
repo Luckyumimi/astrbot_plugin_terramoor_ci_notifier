@@ -25,6 +25,11 @@ Actions：{run_url}
 
 请先登录 GitHub 账号，再打开上面的 Actions 页面，在“工件”区域下载 APK。未登录 GitHub 无法下载 CI 工件。"""
 
+DEFAULT_COMMIT_TEMPLATE = """仓库有新提交：{commit_sha}：{commit_title}
+详细信息：{commit_details}
+不出意外的话，自动编译结果应该会在10分钟以内自动发出
+提交链接：{commit_url}"""
+
 
 class GitHubRateLimitError(RuntimeError):
     def __init__(self, reset_at: float | None = None):
@@ -259,13 +264,24 @@ class Main(Star):
         details = "\n".join(message_lines[1:]).strip() or "（无详细说明）"
         short_sha = sha[:7]
         commit_url = str(commit.get("html_url", "")).strip()
-        message = (
-            f"仓库有新提交：{short_sha}：{title}\n"
-            f"详细信息：{details}\n"
-            "不出意外的话，自动编译结果应该会在10分钟以内自动发出"
-        )
-        if commit_url:
-            message += f"\n提交链接：{commit_url}"
+        variables: dict[str, Any] = {
+            "repo": self._repo(),
+            "commit_sha": short_sha,
+            "commit_title": title,
+            "commit_details": details,
+            "commit_url": commit_url,
+        }
+        custom_variables = self.config.get("custom_variables", {})
+        if isinstance(custom_variables, dict):
+            variables.update({str(key): value for key, value in custom_variables.items()})
+        template = str(self.config.get("commit_message_template", DEFAULT_COMMIT_TEMPLATE))
+        try:
+            message = template.format_map(_KeepUnknownVariables(variables)).strip()
+        except ValueError as error:
+            logger.warning("新提交消息模板格式错误，改用默认模板：%s", error)
+            message = DEFAULT_COMMIT_TEMPLATE.format_map(
+                _KeepUnknownVariables(variables)
+            ).strip()
 
         results = await asyncio.gather(
             *(self._send_to_group(group_id, message) for group_id in pending_groups),
